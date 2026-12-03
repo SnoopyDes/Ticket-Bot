@@ -62,7 +62,7 @@ async function login(request, env) {
     db.prepare('DELETE FROM login_attempts WHERE address=?').bind(address),
     db.prepare('INSERT INTO admin_sessions(token_hash,expires) VALUES(?,?)').bind(await digest(token), now + sessionSeconds * 1000)
   ]);
-  return json({ success: true }, 200, { 'Set-Cookie': 'fizzy_dashboard=' + token + cookie + '; Max-Age=' + sessionSeconds });
+  return json({ success: true }, 200, { 'Set-Cookie': 'valoriaticket_dashboard=' + token + cookie + '; Max-Age=' + sessionSeconds });
 }
 
 export async function onRequest({ request, env }) {
@@ -88,14 +88,14 @@ export async function onRequest({ request, env }) {
       throw new DashboardError(403, 'Permintaan dashboard tidak valid.');
     }
     if (method === 'POST' && path === 'login') return await login(request, env);
-    const token = request.headers.get('cookie')?.match(/(?:^|;\s*)fizzy_dashboard=([\w-]+)(?:;|$)/)?.[1];
+    const token = request.headers.get('cookie')?.match(/(?:^|;\s*)valoriaticket_dashboard=([\w-]+)(?:;|$)/)?.[1];
     const hash = token && await digest(token);
     if (!hash || !await env.DB.prepare('SELECT 1 FROM admin_sessions WHERE token_hash=? AND expires>?').bind(hash, Date.now()).first()) {
       throw new DashboardError(401, 'Silakan masuk ke dashboard.');
     }
     if (method === 'POST' && path === 'logout') {
       await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(hash).run();
-      return json({ success: true }, 200, { 'Set-Cookie': 'fizzy_dashboard=' + cookie + '; Max-Age=0' });
+      return json({ success: true }, 200, { 'Set-Cookie': 'valoriaticket_dashboard=' + cookie + '; Max-Age=0' });
     }
     if (method === 'GET' && path === 'status') return json(await getStatus(env.DB));
     const route = /^guilds\/(\d{1,20})\/triggers(?:\/([\w-]+))?$/.exec(path);
