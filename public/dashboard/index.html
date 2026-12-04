@@ -44,7 +44,7 @@
       <label>Jawaban bot<textarea name="response" required maxlength="2000" rows="4"></textarea></label>
       <p class="hint">{user} menyebut pengirim, {username} menampilkan nama pengguna, dan {server} menampilkan nama server.</p>
       <p class="hint">Untuk menyebut role, masukkan ID role Discord, misalnya <code>{role:123456789012345678}</code>.</p>
-      <label>Mode pencocokan<select name="matchType"><option value="contains">Mengandung</option><option value="exact">Sama persis</option><option value="starts_with">Diawali</option></select></label>
+      <label>Mode pencocokan<select name="matchType"><option value="contains">Mengandung</option><option value="exact">Sama persis</option><option value="starts_with">Diawali</option><option value="whole_word">Kata utuh</option></select></label>
       <label class="check"><input type="checkbox" name="active" checked> Aktifkan kata kunci</label>
       <p id="formError" role="alert"></p>
       <div class="actions"><button type="button" id="cancel">Batal</button><button class="primary">Simpan</button></div>

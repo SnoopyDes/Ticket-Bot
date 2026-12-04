@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const modes = { contains: 'Mengandung', exact: 'Sama persis', starts_with: 'Diawali' };
+const modes = { contains: 'Mengandung', exact: 'Sama persis', starts_with: 'Diawali', whole_word: 'Kata utuh' };
 let rules = [];
 let editingId;
 let revision = 0;
