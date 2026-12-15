@@ -6,6 +6,7 @@ let revision = 0;
 let authRevision = 0;
 let guildKey;
 let botStatus;
+let removeAccounts;
 
 function showSyncState() {
   const guild = botStatus?.guilds.find(g => g.id === $('guild').value);
@@ -24,6 +25,8 @@ function markPending(id) {
 }
 
 function showLogin() {
+  removeAccounts?.();
+  removeAccounts = undefined;
   authRevision++;
   revision++;
   guildKey = undefined;
@@ -104,6 +107,12 @@ async function status() {
   const current = authRevision;
   const data = await api('status');
   if (current !== authRevision) return;
+  if (JSON.stringify(data.user) !== JSON.stringify(botStatus?.user)) {
+    const { mount } = await import('./accounts-ui.js');
+    if (current !== authRevision) return;
+    removeAccounts?.();
+    removeAccounts = data.user ? mount(api, action, data.user) : undefined;
+  }
   botStatus = data;
   $('login').hidden = true;
   $('manager').hidden = $('logout').hidden = false;

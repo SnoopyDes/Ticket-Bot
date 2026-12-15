@@ -1,3 +1,5 @@
+import { accounts, authenticate, currentUser, startSession } from '../../../lib/accounts.js';
+import { history } from '../../../lib/audit.js';
 import { DashboardError } from '../../../lib/rules.js';
 import { getStatus, guildRules, heartbeat, snapshot } from '../../../lib/store.js';
 
@@ -54,14 +56,10 @@ async function login(request, env) {
       ON CONFLICT(address) DO UPDATE SET count=count+1 RETURNING count`).bind(address, now + 60_000)
   ]);
   if (attempts.results[0].count > 10) throw new DashboardError(429, 'Coba lagi dalam satu menit.');
-  if (!await matches(input?.username, env.ADMIN_USERNAME) || !await matches(input?.password, env.ADMIN_PASSWORD)) {
-    throw new DashboardError(401, 'Username atau password salah.');
-  }
+  const user = await authenticate(env, input, matches);
+  if (!user) throw new DashboardError(401, 'Username atau password salah.');
   const token = crypto.randomUUID() + crypto.randomUUID();
-  await db.batch([
-    db.prepare('DELETE FROM login_attempts WHERE address=?').bind(address),
-    db.prepare('INSERT INTO admin_sessions(token_hash,expires) VALUES(?,?)').bind(await digest(token), now + sessionSeconds * 1000)
-  ]);
+  await startSession(db, user, await digest(token), now + sessionSeconds * 1000, address);
   return json({ success: true }, 200, { 'Set-Cookie': 'valoriaticket_dashboard=' + token + cookie + '; Max-Age=' + sessionSeconds });
 }
 
@@ -90,20 +88,31 @@ export async function onRequest({ request, env }) {
     if (method === 'POST' && path === 'login') return await login(request, env);
     const token = request.headers.get('cookie')?.match(/(?:^|;\s*)valoriaticket_dashboard=([\w-]+)(?:;|$)/)?.[1];
     const hash = token && await digest(token);
-    if (!hash || !await env.DB.prepare('SELECT 1 FROM admin_sessions WHERE token_hash=? AND expires>?').bind(hash, Date.now()).first()) {
+    const user = hash && await currentUser(env, hash);
+    if (!user) {
       throw new DashboardError(401, 'Silakan masuk ke dashboard.');
     }
     if (method === 'POST' && path === 'logout') {
-      await env.DB.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(hash).run();
+      await env.DB.prepare('DELETE FROM dashboard_sessions WHERE token_hash=?').bind(hash).run();
       return json({ success: true }, 200, { 'Set-Cookie': 'valoriaticket_dashboard=' + cookie + '; Max-Age=0' });
     }
-    if (method === 'GET' && path === 'status') return json(await getStatus(env.DB));
+    if (method === 'GET' && path === 'status') return json({ ...await getStatus(env.DB), user });
+    const account = /^accounts(?:\/([a-f0-9-]+))?$/.exec(path);
+    if (account || path === 'audit') {
+      if (user.role !== 'Owner') throw new DashboardError(403, 'Khusus Owner.');
+      if (account) {
+        const input = ['POST', 'PUT'].includes(method) ? await read(request) : null;
+        return json({ data: await accounts(env.DB, user, method, account[1], input) });
+      }
+      if (method !== 'GET') throw new DashboardError(405, 'Metode tidak tersedia.');
+      return json({ data: await history(env.DB, url) });
+    }
     const route = /^guilds\/(\d{1,20})\/triggers(?:\/([\w-]+))?$/.exec(path);
     if (!route || !await env.DB.prepare(`SELECT 1 FROM bot_status,json_each(report,'$.guilds') g
       WHERE g.value->>'$.id'=? LIMIT 1`).bind(route[1]).first()) throw new DashboardError(404, 'Server tidak ditemukan.');
     const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await read(request) : null;
     const search = (url.searchParams.get('search') || '').trim().toLowerCase();
-    const data = await guildRules(env.DB, route[1], method, route[2], body, search);
+    const data = await guildRules(env.DB, route[1], method, route[2], body, search, user);
     return json({ data }, method === 'POST' ? 201 : 200);
   } catch (error) {
     if (error instanceof DashboardError) return json({ error: error.message }, error.status);
